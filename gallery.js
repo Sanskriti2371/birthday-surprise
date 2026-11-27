@@ -1,125 +1,179 @@
 (() => {
   "use strict";
-  const albums = window.ALBUM_DATA || [],
-    api =
-      "https://api.github.com/repos/Sanskriti2371/birthday-surprise/contents/",
-    raw =
-      "https://raw.githubusercontent.com/Sanskriti2371/birthday-surprise/main/",
-    ext = /\.(jpe?g|png|webp|gif|avif)$/i;
-  let active = null,
-    page = 0,
-    overlay,
-    viewer,
-    counter,
-    dots,
-    heading,
-    sub,
-    lightbox;
+
+  const defaultAlbums = [
+    {
+      id: "traditional",
+      title: "Traditional",
+      subtitle: "Elegance, smiles and beautiful moments",
+      folder: "D/Traditional",
+      photos: [
+        "traditional-1.jpeg",
+        "traditional-2.jpeg",
+        "traditional-3.jpeg",
+        "traditional-4.jpeg",
+        "traditional-5.jpeg",
+        "traditional-6.jpeg"
+      ]
+    },
+    {
+      id: "diva",
+      title: "Diva",
+      subtitle: "All the glam and attitude",
+      folder: "D/Diva",
+      photos: [
+        "diva-1.jpeg",
+        "diva-2.jpeg"
+      ]
+    },
+    {
+      id: "bachpan",
+      title: "Bachpan",
+      subtitle: "A little journey back in time",
+      folder: "D/Bachpan",
+      photos: [
+        "bachpan-1.jpeg",
+        "bachpan-2.jpeg",
+        "bachpan-3.jpeg",
+        "bachpan-4.jpeg",
+        "bachpan-5.jpeg"
+      ]
+    },
+    {
+      id: "together",
+      title: "Us Together",
+      subtitle: "A thousand little moments, one beautiful story",
+      folder: "D/Together",
+      photos: [
+        "together-1.jpeg",
+        "together-2.jpeg",
+        "together-3.jpeg",
+        "together-4.jpeg",
+        "together-5.jpeg"
+      ]
+    },
+    {
+      id: "dance",
+      title: "Dance",
+      subtitle: "Every move tells a story of pure joy",
+      folder: "D/Dance",
+      photos: [
+        "dance-1.jpeg",
+        "dance-2.jpeg",
+        "dance-3.jpeg",
+        "dance-4.jpeg",
+        "dance-5.jpeg"
+      ]
+    }
+  ];
+
+  const rawData = Array.isArray(window.ALBUM_DATA) && window.ALBUM_DATA.length
+    ? window.ALBUM_DATA
+    : defaultAlbums;
+
+  // Normalize photos into objects with name and src
+  const albums = rawData.map((album) => {
+    const folder = album.folder || `D/${album.id}`;
+    const photoList = (album.photos || []).map((p) => {
+      if (typeof p === "string") {
+        return {
+          name: p,
+          src: `${folder}/${encodeURIComponent(p)}`
+        };
+      }
+      return p;
+    });
+    return {
+      ...album,
+      folder,
+      photos: photoList
+    };
+  });
+
+  let active = null;
+  let page = 0;
+  let overlay, viewer, counter, dots, heading, sub, lightbox;
+
   const captions = {
     traditional: [
       "Timeless grace ✨",
       "Elegance personified 🌸",
       "Desi vibes 💫",
       "Royal charm 👑",
+      "Classic beauty 🌺",
+      "Simply stunning 💖"
     ],
     diva: [
       "Main character energy 👑",
       "Born to shine ✨",
-      "Always the moment 💅",
-      "Iconic as always 💖",
-    ],
-    together: [
-      "Us, always 💕",
-      "Better together 🥰",
-      "Partners in crime 😈",
-      "A thousand little moments ✨",
+      "She walked in and owned it 💅",
+      "Iconic as always 💖"
     ],
     bachpan: [
       "Where it all began 🧸",
       "Little wonders 🌈",
       "Innocent days 💫",
       "Tiny smiles, big dreams 💖",
+      "Pure magic 🌟"
     ],
+    together: [
+      "Us, always 💕",
+      "Better together 🥰",
+      "Partners in crime 😈",
+      "A thousand little moments ✨",
+      "Making unforgettable memories 📸"
+    ],
+    dance: [
+      "Lost in the rhythm 💃",
+      "Dancing queen 👑",
+      "Feel the beat 🎵",
+      "Grace in motion ✨",
+      "Born to dance 🌟"
+    ]
   };
+
   const el = (t, c, s) => {
-    let n = document.createElement(t);
+    const n = document.createElement(t);
     if (c) n.className = c;
     if (s !== undefined) n.textContent = s;
     return n;
   };
-  async function load(a) {
-    for (const folder of [a.folder, ...(a.folderAlternates || [])])
-      try {
-        let r = await fetch(
-          api + folder.split("/").map(encodeURIComponent).join("/"),
-        );
-        if (!r.ok) continue;
-        let files = await r.json();
-        a.folderFound = folder;
-        return files
-          .filter((x) => x.type === "file" && ext.test(x.name))
-          .sort((x, y) =>
-            x.name.localeCompare(y.name, undefined, {
-              numeric: true,
-              sensitivity: "base",
-            }),
-          )
-          .map((x) => ({
-            name: x.name,
-            src:
-              raw +
-              folder.split("/").map(encodeURIComponent).join("/") +
-              "/" +
-              encodeURIComponent(x.name),
-          }));
-      } catch (e) {
-        console.warn(e);
-      }
-    a.missing = true;
-    return [];
-  }
-  function cards() {
-    let grid = document.querySelector(".album-cards-grid");
-    if (!grid) return;
-    grid.replaceChildren();
-    albums.forEach((a, i) => {
-      let b = el("button", "album-card");
-      b.type = "button";
-      b.style.animationDelay = i * 0.1 + "s";
-      let cover = el("div", "album-card-image");
-      if (a.photos[0]) {
-        let im = el("img");
-        im.src = a.photos[0].src;
-        im.alt = a.title + " album cover";
-        im.loading = "lazy";
-        cover.append(im);
-      } else cover.append(el("span", "album-empty-icon", "📷"));
-      let info = el("div", "album-card-info");
-      info.append(el("h3", "", a.title), el("p", "", a.subtitle));
-      b.append(
-        cover,
-        el("span", "album-card-count", a.photos.length + " memories"),
-        info,
-      );
-      b.onclick = () => open(a);
-      grid.append(b);
-    });
-  }
+
   function setup() {
     overlay = el("div", "album-overlay");
     overlay.innerHTML =
-      '<div class="album-overlay-bg"></div><header class="album-header"><div><h2 id="album-title"></h2><span id="album-subtitle" class="album-subtitle"></span></div><button class="album-close-btn" aria-label="Close album">×</button></header><div class="album-content"><button class="album-nav prev" aria-label="Previous photo">❮</button><div class="album-page"></div><button class="album-nav next" aria-label="Next photo">❯</button></div><footer class="album-footer"><span class="album-page-counter"></span><div class="album-page-dots"></div></footer>';
+      '<div class="album-overlay-bg"></div>' +
+      '<header class="album-header">' +
+        '<div>' +
+          '<h2 id="album-title"></h2>' +
+          '<span id="album-subtitle" class="album-subtitle"></span>' +
+        '</div>' +
+        '<button class="album-close-btn" type="button" aria-label="Close album">✕</button>' +
+      '</header>' +
+      '<div class="album-content">' +
+        '<button class="album-nav prev" type="button" aria-label="Previous photo">❮</button>' +
+        '<div class="album-page"></div>' +
+        '<button class="album-nav next" type="button" aria-label="Next photo">❯</button>' +
+      '</div>' +
+      '<footer class="album-footer">' +
+        '<span class="album-page-counter"></span>' +
+        '<div class="album-page-dots"></div>' +
+      '</footer>';
+
     document.body.append(overlay);
     viewer = overlay.querySelector(".album-page");
     counter = overlay.querySelector(".album-page-counter");
     dots = overlay.querySelector(".album-page-dots");
     heading = overlay.querySelector("#album-title");
     sub = overlay.querySelector("#album-subtitle");
+
     overlay.querySelector(".album-close-btn").onclick = close;
     overlay.querySelector(".prev").onclick = prev;
     overlay.querySelector(".next").onclick = next;
+
+    // Lightbox modal for enlarged image
     lightbox = el("div", "album-lightbox");
-    let img = el("img");
+    const img = el("img");
     img.alt = "Full-size memory";
     lightbox.append(img);
     lightbox.onclick = () => {
@@ -127,6 +181,8 @@
       img.removeAttribute("src");
     };
     document.body.append(lightbox);
+
+    // Keyboard controls
     document.addEventListener("keydown", (e) => {
       if (lightbox.classList.contains("active")) {
         if (e.key === "Escape") lightbox.click();
@@ -137,107 +193,138 @@
       if (e.key === "ArrowRight") next();
       if (e.key === "ArrowLeft") prev();
     });
+
+    // Touch swipe gestures
     let sx = 0;
     overlay.addEventListener(
       "touchstart",
       (e) => (sx = e.changedTouches[0].clientX),
-      { passive: true },
+      { passive: true }
     );
     overlay.addEventListener(
       "touchend",
       (e) => {
-        let dx = sx - e.changedTouches[0].clientX;
-        if (Math.abs(dx) > 45) dx > 0 ? next() : prev();
+        const dx = sx - e.changedTouches[0].clientX;
+        if (Math.abs(dx) > 45) {
+          dx > 0 ? next() : prev();
+        }
       },
-      { passive: true },
+      { passive: true }
     );
+
+    // Attach click listeners to cards in DOM (.memory-gallery .album-card)
+    bindCardClicks();
   }
+
+  function bindCardClicks() {
+    const cards = document.querySelectorAll(".memory-gallery .album-card");
+    cards.forEach((card) => {
+      const albumId = card.getAttribute("data-album");
+      const matched = albums.find((a) => a.id.toLowerCase() === (albumId || "").toLowerCase());
+      if (matched) {
+        card.style.cursor = "pointer";
+        card.onclick = (e) => {
+          e.preventDefault();
+          open(matched);
+        };
+      }
+    });
+  }
+
   function open(a) {
     active = a;
     page = 0;
-    overlay.dataset.theme = a.id;
     heading.textContent = a.title;
-    sub.textContent = a.subtitle;
+    sub.textContent = a.subtitle || "";
     dots.replaceChildren();
-    a.photos.forEach((_, i) => {
-      let d = el("button", "album-page-dot");
+
+    const list = Array.isArray(a.photos) ? a.photos : [];
+    list.forEach((_, i) => {
+      const d = el("button", "album-page-dot");
       d.type = "button";
-      d.setAttribute("aria-label", "Go to photo " + (i + 1));
+      d.setAttribute("aria-label", `Go to photo ${i + 1}`);
       d.onclick = () => show(i, i > page ? "right" : "left");
       dots.append(d);
     });
+
     overlay.classList.add("active");
     document.body.style.overflow = "hidden";
     show(0);
   }
+
   function close() {
     overlay.classList.remove("active");
     document.body.style.overflow = "";
     active = null;
   }
+
   function show(i, dir) {
     if (!active) return;
+    const list = Array.isArray(active.photos) ? active.photos : [];
     page = i;
-    viewer.className = "album-page" + (dir ? " flip-" + dir : "");
+    viewer.className = "album-page" + (dir ? ` flip-${dir}` : "");
     viewer.replaceChildren();
-    let p = active.photos[i];
+
+    const p = list[i];
     if (p) {
-      let frame = el("div", "album-page-frame"),
-        wrap = el("div", "album-page-image"),
-        im = el("img");
+      const frame = el("div", "album-page-frame");
+      const wrap = el("div", "album-page-image");
+      const im = el("img");
       im.src = p.src;
-      im.alt = active.title + " memory " + (i + 1);
+      im.alt = `${active.title} memory ${i + 1}`;
       im.onclick = () => {
         lightbox.querySelector("img").src = p.src;
         lightbox.classList.add("active");
       };
       wrap.append(im);
-      let c = captions[active.id] || [];
+
+      const c = captions[active.id] || [];
       frame.append(
         wrap,
         el(
           "p",
           "album-page-caption",
-          c.length ? c[i % c.length] : "A memory to treasure ✨",
-        ),
+          c.length ? c[i % c.length] : "A memory to treasure ✨"
+        )
       );
       viewer.append(frame);
-      if (active.photos[i + 1]) {
-        let preload = new Image();
-        preload.src = active.photos[i + 1].src;
+
+      if (list[i + 1]) {
+        const preload = new Image();
+        preload.src = list[i + 1].src;
       }
     } else {
-      let empty = el("div", "album-empty-state");
+      const empty = el("div", "album-empty-state");
       empty.append(
-        el("div", "", "📂"),
-        el("h3", "", "No photos found"),
-        el(
-          "p",
-          "",
-          "Please check that " +
-            active.folder +
-            " exists and contains image files.",
-        ),
+        el("div", "", "📷"),
+        el("h3", "", "No photos in this album"),
+        el("p", "", "Check back soon for memories!")
       );
       viewer.append(empty);
     }
-    counter.textContent = i + 1 + " / " + active.photos.length;
+
+    counter.textContent = `${list.length ? i + 1 : 0} / ${list.length}`;
     dots
       .querySelectorAll("button")
       .forEach((d, n) => d.classList.toggle("active", n === i));
-    overlay.querySelector(".prev").disabled = i === 0 || !active.photos.length;
-    overlay.querySelector(".next").disabled =
-      i >= active.photos.length - 1 || !active.photos.length;
+
+    overlay.querySelector(".prev").disabled = i <= 0 || !list.length;
+    overlay.querySelector(".next").disabled = i >= list.length - 1 || !list.length;
   }
+
   function next() {
-    if (active && page < active.photos.length - 1) show(page + 1, "right");
+    if (active && page < (active.photos || []).length - 1) {
+      show(page + 1, "right");
+    }
   }
+
   function prev() {
-    if (active && page > 0) show(page - 1, "left");
+    if (active && page > 0) {
+      show(page - 1, "left");
+    }
   }
-  document.addEventListener("DOMContentLoaded", async () => {
-    await Promise.all(albums.map(async (a) => (a.photos = await load(a))));
-    cards();
+
+  document.addEventListener("DOMContentLoaded", () => {
     setup();
   });
 })();
