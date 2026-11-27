@@ -269,12 +269,13 @@ document.addEventListener("DOMContentLoaded", () => {
       noBtn.textContent = "Okay fine, yes! 💖";
       noBtn.style.background = "var(--sunset-berry)";
       noBtn.style.color = "var(--white)";
-      noBtn.onclick = () => goToScreen(4);
+      noBtn.onclick = () => { goToScreen(4); initPetalRain(); };
     }
   });
 
   yesBtn.addEventListener("click", () => {
     goToScreen(4);
+    initPetalRain();
   });
 
   // --- 5. CONFETTI PARTICLE SYSTEM (SCREEN 1) ---
