@@ -277,29 +277,6 @@ document.addEventListener("DOMContentLoaded", () => {
     goToScreen(4);
   });
 
-  // --- 4. BOUQUET FLIP & COMPLETION LOGIC ---
-  const flipCards = document.querySelectorAll(".flip-card");
-  const toMemoriesBtn = document.getElementById("to-memories-btn");
-  const flippedBouquets = new Set();
-
-  flipCards.forEach((card) => {
-    card.addEventListener("click", () => {
-      card.classList.toggle("flipped");
-      const bouquetId = card.getAttribute("data-bouquet");
-      flippedBouquets.add(bouquetId);
-
-      // If all 3 bouquets have been explored, unlock final screen button
-      if (flippedBouquets.size === 3) {
-        toMemoriesBtn.removeAttribute("disabled");
-      }
-    });
-  });
-
-  toMemoriesBtn.addEventListener("click", () => {
-    goToScreen(5);
-    initPetalRain();
-  });
-
   // --- 5. CONFETTI PARTICLE SYSTEM (SCREEN 1) ---
   function initConfetti() {
     const confettiCanvas = document.getElementById("confettiCanvas");
