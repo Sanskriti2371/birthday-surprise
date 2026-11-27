@@ -92,7 +92,10 @@
 
   let active = null;
   let page = 0;
-  let overlay, viewer, counter, dots, heading, sub, lightbox;
+  let overlay, viewer, counter, dots, heading, sub, lightbox, playPauseBtn, progressFill;
+  let autoPlayTimer = null;
+  let isPlaying = true;
+  const SLIDE_DURATION = 3500; // 3.5s per photo
 
   const captions = {
     traditional: [
@@ -143,12 +146,18 @@
     overlay = el("div", "album-overlay");
     overlay.innerHTML =
       '<div class="album-overlay-bg"></div>' +
+      '<div class="album-progress-bar"><div class="album-progress-fill"></div></div>' +
       '<header class="album-header">' +
-        '<div>' +
+        '<div class="album-header-left">' +
           '<h2 id="album-title"></h2>' +
           '<span id="album-subtitle" class="album-subtitle"></span>' +
         '</div>' +
-        '<button class="album-close-btn" type="button" aria-label="Close album">✕</button>' +
+        '<div class="album-header-actions">' +
+          '<button class="album-play-btn" type="button" aria-label="Pause/Play Slideshow" title="Pause/Play Slideshow">' +
+            '<span class="play-icon">⏸</span>' +
+          '</button>' +
+          '<button class="album-close-btn" type="button" aria-label="Close album" title="Close album">✕</button>' +
+        '</div>' +
       '</header>' +
       '<div class="album-content">' +
         '<button class="album-nav prev" type="button" aria-label="Previous photo">❮</button>' +
@@ -166,10 +175,14 @@
     dots = overlay.querySelector(".album-page-dots");
     heading = overlay.querySelector("#album-title");
     sub = overlay.querySelector("#album-subtitle");
+    playPauseBtn = overlay.querySelector(".album-play-btn");
+    progressFill = overlay.querySelector(".album-progress-fill");
 
     overlay.querySelector(".album-close-btn").onclick = close;
-    overlay.querySelector(".prev").onclick = prev;
-    overlay.querySelector(".next").onclick = next;
+    overlay.querySelector(".prev").onclick = () => { resetAutoPlay(); prev(); };
+    overlay.querySelector(".next").onclick = () => { resetAutoPlay(); next(); };
+
+    playPauseBtn.onclick = togglePlayPause;
 
     // Lightbox modal for enlarged image
     lightbox = el("div", "album-lightbox");
@@ -179,6 +192,7 @@
     lightbox.onclick = () => {
       lightbox.classList.remove("active");
       img.removeAttribute("src");
+      if (isPlaying) startAutoPlay();
     };
     document.body.append(lightbox);
 
@@ -190,8 +204,9 @@
       }
       if (!active) return;
       if (e.key === "Escape") close();
-      if (e.key === "ArrowRight") next();
-      if (e.key === "ArrowLeft") prev();
+      if (e.key === "ArrowRight") { resetAutoPlay(); next(); }
+      if (e.key === "ArrowLeft") { resetAutoPlay(); prev(); }
+      if (e.key === " ") { e.preventDefault(); togglePlayPause(); }
     });
 
     // Touch swipe gestures
@@ -206,13 +221,23 @@
       (e) => {
         const dx = sx - e.changedTouches[0].clientX;
         if (Math.abs(dx) > 45) {
+          resetAutoPlay();
           dx > 0 ? next() : prev();
         }
       },
       { passive: true }
     );
 
-    // Attach click listeners to cards in DOM (.memory-gallery .album-card)
+    // Pause on hover over viewer so person can look closely
+    viewer.addEventListener("mouseenter", () => {
+      if (isPlaying) stopAutoPlayTimer();
+    });
+    viewer.addEventListener("mouseleave", () => {
+      if (isPlaying && active && !lightbox.classList.contains("active")) {
+        startAutoPlay();
+      }
+    });
+
     bindCardClicks();
   }
 
@@ -231,9 +256,74 @@
     });
   }
 
+  function togglePlayPause() {
+    isPlaying = !isPlaying;
+    const icon = playPauseBtn.querySelector(".play-icon");
+    if (isPlaying) {
+      icon.textContent = "⏸";
+      playPauseBtn.setAttribute("aria-label", "Pause slideshow");
+      startAutoPlay();
+    } else {
+      icon.textContent = "▶";
+      playPauseBtn.setAttribute("aria-label", "Play slideshow");
+      stopAutoPlayTimer();
+      resetProgressBar();
+    }
+  }
+
+  function startAutoPlay() {
+    stopAutoPlayTimer();
+    if (!isPlaying || !active) return;
+
+    // Trigger CSS progress animation
+    triggerProgressBar();
+
+    autoPlayTimer = setTimeout(() => {
+      if (!isPlaying || !active) return;
+      const list = active.photos || [];
+      if (list.length <= 1) return;
+      const nextIdx = (page + 1) % list.length;
+      show(nextIdx, "right");
+      startAutoPlay();
+    }, SLIDE_DURATION);
+  }
+
+  function stopAutoPlayTimer() {
+    if (autoPlayTimer) {
+      clearTimeout(autoPlayTimer);
+      autoPlayTimer = null;
+    }
+  }
+
+  function resetAutoPlay() {
+    if (isPlaying) {
+      startAutoPlay();
+    }
+  }
+
+  function triggerProgressBar() {
+    if (!progressFill) return;
+    progressFill.style.transition = "none";
+    progressFill.style.width = "0%";
+    // Force reflow
+    void progressFill.offsetWidth;
+    progressFill.style.transition = `width ${SLIDE_DURATION}ms linear`;
+    progressFill.style.width = "100%";
+  }
+
+  function resetProgressBar() {
+    if (!progressFill) return;
+    progressFill.style.transition = "none";
+    progressFill.style.width = "0%";
+  }
+
   function open(a) {
     active = a;
     page = 0;
+    isPlaying = true;
+    const icon = playPauseBtn.querySelector(".play-icon");
+    if (icon) icon.textContent = "⏸";
+
     heading.textContent = a.title;
     sub.textContent = a.subtitle || "";
     dots.replaceChildren();
@@ -243,16 +333,22 @@
       const d = el("button", "album-page-dot");
       d.type = "button";
       d.setAttribute("aria-label", `Go to photo ${i + 1}`);
-      d.onclick = () => show(i, i > page ? "right" : "left");
+      d.onclick = () => {
+        resetAutoPlay();
+        show(i, i > page ? "right" : "left");
+      };
       dots.append(d);
     });
 
     overlay.classList.add("active");
     document.body.style.overflow = "hidden";
     show(0);
+    startAutoPlay();
   }
 
   function close() {
+    stopAutoPlayTimer();
+    resetProgressBar();
     overlay.classList.remove("active");
     document.body.style.overflow = "";
     active = null;
@@ -273,6 +369,7 @@
       im.src = p.src;
       im.alt = `${active.title} memory ${i + 1}`;
       im.onclick = () => {
+        stopAutoPlayTimer();
         lightbox.querySelector("img").src = p.src;
         lightbox.classList.add("active");
       };
@@ -308,19 +405,23 @@
       .querySelectorAll("button")
       .forEach((d, n) => d.classList.toggle("active", n === i));
 
-    overlay.querySelector(".prev").disabled = i <= 0 || !list.length;
-    overlay.querySelector(".next").disabled = i >= list.length - 1 || !list.length;
+    overlay.querySelector(".prev").disabled = list.length <= 1;
+    overlay.querySelector(".next").disabled = list.length <= 1;
   }
 
   function next() {
-    if (active && page < (active.photos || []).length - 1) {
-      show(page + 1, "right");
+    if (active && (active.photos || []).length) {
+      const list = active.photos;
+      const nextIdx = (page + 1) % list.length;
+      show(nextIdx, "right");
     }
   }
 
   function prev() {
-    if (active && page > 0) {
-      show(page - 1, "left");
+    if (active && (active.photos || []).length) {
+      const list = active.photos;
+      const prevIdx = (page - 1 + list.length) % list.length;
+      show(prevIdx, "left");
     }
   }
 
